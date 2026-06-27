@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Documents — Case records</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="shell">
+  <header class="site-header">
+    <h1>Case records</h1>
+    <nav class="site-nav">
+      <a href="/index.html">Overview</a>
+      <a href="/timeline.html">Timeline</a>
+      <a href="/documents.html">Documents</a>
+      <a href="/contacts.html">Agency contacts</a>
+      <a href="/eprns.html">EPRN tracker</a>
+    </nav>
+  </header>
+
+  <h2 class="section-title">Documents</h2>
+  <p class="section-sub">A log of what exists and where it's stored — not the files themselves. For each item, note what it is and where to find it (hard copy location, or a link if digitized).</p>
+
+  <form class="entry-form" id="entry-form">
+    <div class="form-row">
+      <div>
+        <label for="doc_date">Date on document</label>
+        <input type="date" id="doc_date">
+      </div>
+      <div>
+        <label for="case_tag">Case</label>
+        <select id="case_tag" required>
+          <option value="felony_impound">Felony / impound (251700171)</option>
+          <option value="littering">Littering (261000015)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label for="category">Category</label>
+        <select id="category">
+          <option>Police report</option>
+          <option>Bodycam footage</option>
+          <option>Probable cause statement</option>
+          <option>Arrest warrant</option>
+          <option>Jail booking sheet</option>
+          <option>Impound report</option>
+          <option>Court filing</option>
+          <option>Correspondence</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div>
+        <label for="file_name">Label / file name</label>
+        <input type="text" id="file_name" placeholder="e.g. 'Vehicle Impound Report'">
+      </div>
+    </div>
+    <div>
+      <label for="description">Notes</label>
+      <textarea id="description" placeholder="Where it's stored, who has it, anything relevant"></textarea>
+    </div>
+    <div>
+      <label for="link_url">Link (if digitized)</label>
+      <input type="url" id="link_url" placeholder="https://...">
+    </div>
+    <button type="submit" class="btn-primary">Add document</button>
+  </form>
+
+  <div class="case-filter" id="case-filter">
+    <button data-filter="all" class="active tag-all">All</button>
+    <button data-filter="felony_impound" class="tag-a">Felony / impound</button>
+    <button data-filter="littering" class="tag-b">Littering</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+let allDocs = [];
+let currentFilter = 'all';
+
+async function load() {
+  allDocs = await apiGet('documents');
+  render();
+}
+
+function render() {
+  const list = document.getElementById('list');
+  const docs = currentFilter === 'all' ? allDocs : allDocs.filter(d => d.case_tag === currentFilter);
+  const sorted = [...docs].sort((a, b) => (b.doc_date || '').localeCompare(a.doc_date || ''));
+
+  if (sorted.length === 0) {
+    list.innerHTML = '<div class="empty-state">No documents logged yet.</div>';
+    return;
+  }
+
+  list.innerHTML = sorted.map(d => {
+    const c = caseLabel(d.case_tag);
+    return `
+      <div class="card">
+        <div class="card-row">
+          <div>
+            <p class="card-title">${escapeHtml(d.file_name || d.category || 'Untitled document')}</p>
+            <p class="card-desc">${escapeHtml(d.category || '')}${d.description ? ' — ' + escapeHtml(d.description) : ''}</p>
+            ${d.link_url ? `<p class="card-desc"><a href="${escapeHtml(d.link_url)}" target="_blank" rel="noopener">View link</a></p>` : ''}
+            <span class="tag-pill ${c.cls}">${c.label}</span>
+          </div>
+          <div style="text-align:right;">
+            <div class="card-date">${formatDate(d.doc_date)}</div>
+            <div class="card-actions"><button onclick="removeDoc(${d.id})">Delete</button></div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function removeDoc(id) {
+  if (!confirm('Delete this document entry?')) return;
+  await apiDelete('documents', id);
+  load();
+}
+
+document.getElementById('entry-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await apiPost('documents', {
+    doc_date: document.getElementById('doc_date').value,
+    case_tag: document.getElementById('case_tag').value,
+    category: document.getElementById('category').value,
+    file_name: document.getElementById('file_name').value,
+    description: document.getElementById('description').value,
+    link_url: document.getElementById('link_url').value,
+  });
+  e.target.reset();
+  load();
+});
+
+document.getElementById('case-filter').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  document.querySelectorAll('#case-filter button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFilter = btn.dataset.filter;
+  render();
+});
+
+load();
+</script>
+</body>
+</html>

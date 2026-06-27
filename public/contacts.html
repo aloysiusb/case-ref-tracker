@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agency contacts — Case records</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="shell">
+  <header class="site-header">
+    <h1>Case records</h1>
+    <nav class="site-nav">
+      <a href="/index.html">Overview</a>
+      <a href="/timeline.html">Timeline</a>
+      <a href="/documents.html">Documents</a>
+      <a href="/contacts.html">Agency contacts</a>
+      <a href="/eprns.html">EPRN tracker</a>
+    </nav>
+  </header>
+
+  <h2 class="section-title">Agency contacts</h2>
+  <p class="section-sub">A record of who was contacted, when, and how — calls, emails, and online complaint submissions. Note any case or reference number given.</p>
+
+  <form class="entry-form" id="entry-form">
+    <div class="form-row">
+      <div>
+        <label for="contact_date">Date</label>
+        <input type="date" id="contact_date">
+      </div>
+      <div>
+        <label for="case_tag">Case</label>
+        <select id="case_tag" required>
+          <option value="felony_impound">Felony / impound (251700171)</option>
+          <option value="littering">Littering (261000015)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label for="agency">Agency</label>
+        <input type="text" id="agency" placeholder="e.g. Kaysville PD" required>
+      </div>
+      <div>
+        <label for="person">Person spoken to</label>
+        <input type="text" id="person" placeholder="e.g. Officer Benson">
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label for="method">Method</label>
+        <select id="method">
+          <option>Phone call</option>
+          <option>Email</option>
+          <option>Online complaint form</option>
+          <option>In person</option>
+          <option>Mail</option>
+        </select>
+      </div>
+      <div>
+        <label for="reference_number">Reference / case number given</label>
+        <input type="text" id="reference_number">
+      </div>
+    </div>
+    <div>
+      <label for="notes">Notes</label>
+      <textarea id="notes" placeholder="What was discussed, any next steps mentioned"></textarea>
+    </div>
+    <button type="submit" class="btn-primary">Add contact</button>
+  </form>
+
+  <div class="case-filter" id="case-filter">
+    <button data-filter="all" class="active tag-all">All</button>
+    <button data-filter="felony_impound" class="tag-a">Felony / impound</button>
+    <button data-filter="littering" class="tag-b">Littering</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+let allContacts = [];
+let currentFilter = 'all';
+
+async function load() {
+  allContacts = await apiGet('contacts');
+  render();
+}
+
+function render() {
+  const list = document.getElementById('list');
+  const items = currentFilter === 'all' ? allContacts : allContacts.filter(c => c.case_tag === currentFilter);
+  const sorted = [...items].sort((a, b) => (b.contact_date || '').localeCompare(a.contact_date || ''));
+
+  if (sorted.length === 0) {
+    list.innerHTML = '<div class="empty-state">No contacts logged yet.</div>';
+    return;
+  }
+
+  list.innerHTML = sorted.map(c => {
+    const tag = caseLabel(c.case_tag);
+    return `
+      <div class="card">
+        <div class="card-row">
+          <div>
+            <p class="card-title">${escapeHtml(c.agency)}${c.person ? ' — ' + escapeHtml(c.person) : ''}</p>
+            <p class="card-desc">${escapeHtml(c.method || '')}${c.reference_number ? ' · Ref: ' + escapeHtml(c.reference_number) : ''}</p>
+            ${c.notes ? `<p class="card-desc">${escapeHtml(c.notes)}</p>` : ''}
+            <span class="tag-pill ${tag.cls}">${tag.label}</span>
+          </div>
+          <div style="text-align:right;">
+            <div class="card-date">${formatDate(c.contact_date)}</div>
+            <div class="card-actions"><button onclick="removeContact(${c.id})">Delete</button></div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function removeContact(id) {
+  if (!confirm('Delete this contact entry?')) return;
+  await apiDelete('contacts', id);
+  load();
+}
+
+document.getElementById('entry-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await apiPost('contacts', {
+    contact_date: document.getElementById('contact_date').value,
+    case_tag: document.getElementById('case_tag').value,
+    agency: document.getElementById('agency').value,
+    person: document.getElementById('person').value,
+    method: document.getElementById('method').value,
+    reference_number: document.getElementById('reference_number').value,
+    notes: document.getElementById('notes').value,
+  });
+  e.target.reset();
+  load();
+});
+
+document.getElementById('case-filter').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  document.querySelectorAll('#case-filter button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFilter = btn.dataset.filter;
+  render();
+});
+
+load();
+</script>
+</body>
+</html>
