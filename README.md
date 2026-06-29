@@ -7,7 +7,7 @@ A private reference tool for organizing timeline entries, documents, agency cont
 ## What's inside
 
 ```
-matthew-case-site/
+case-ref-tracker/
   server.js          # the whole backend — static file server + JSON API
   public/
     index.html        # overview
